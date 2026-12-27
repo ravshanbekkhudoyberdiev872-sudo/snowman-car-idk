@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowplow Town</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;overflow:hidden;background:#2E4A73;font-family:Nunito,sans-serif;color:#EAF2FB}
+canvas{display:block}
+header{position:fixed;top:18px;left:22px;pointer-events:none;text-shadow:0 2px 14px #14233F}
+h1{margin:0;font:600 clamp(1.8rem,5vw,3rem) Fraunces,serif;color:#FFD27A}
+p{margin:2px 0}
+nav{position:fixed;bottom:16px;left:12px;right:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+button{font:700 16px Nunito,sans-serif;color:#EAF2FB;background:#14233Fcc;border:1px solid #A9C1DE66;border-radius:14px;padding:12px 18px;box-shadow:0 6px 16px #0006;cursor:pointer;touch-action:none;user-select:none;transition:transform .2s,box-shadow .2s}
+button:hover{transform:translateY(-3px);box-shadow:0 8px 22px #FFD27A55}
+</style>
+</head>
+<body>
+<header><h1>Snowplow Town</h1><p id="msg">A quiet winter evening.</p><p>Drive: arrows or WASD. Blade: Space. View: C.</p></header>
+<nav><button data-k="ArrowLeft" aria-label="Turn left">◀</button><button data-k="ArrowUp" aria-label="Drive">▲</button><button data-k="ArrowDown" aria-label="Reverse">▼</button><button data-k="ArrowRight" aria-label="Turn right">▶</button><button data-k="Space" id="bladeBtn">Raise blade</button><button data-k="KeyC">View</button></nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+if(!window.THREE) document.getElementById('msg').textContent='Could not load 3D. Check your internet and refresh.';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x2E4A73);
+scene.fog=new THREE.Fog(0x2E4A73,90,210);
+const camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,1,400);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+// Evening light
+scene.add(new THREE.HemisphereLight(0xa9c1de,0x14233f,0.7));
+const moon=new THREE.DirectionalLight(0xbcd4ff,0.55);
+moon.position.set(-40,60,25);
+moon.castShadow=true;
+moon.shadow.mapSize.set(2048,2048);
+Object.assign(moon.shadow.camera,{left:-55,right:55,top:55,bottom:-55,far:160});
+scene.add(moon);
+
+// Helpers
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+const glow=new THREE.MeshBasicMaterial({color:0xFFD27A});
+const snowMat=mat(0xEAF2FB), trunkMat=mat(0x5a3d2b), pineMat=mat(0x1f5048), poleMat=mat(0x1b2438);
+let seed=7;
+const rand=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+function add(geo,material,x,y,z,parent=scene){
+  const m=new THREE.Mesh(geo,material);
+  m.position.set(x,y,z);
+  m.castShadow=m.receiveShadow=material!==glow;
+  parent.add(m);
+  return m;
+}
+const box=(w,h,d,material,x,y,z,parent)=>add(new THREE.BoxGeometry(w,h,d),material,x,y,z,parent);
+
+// Ground and streets (3 across, 3 down)
+box(220,1,220,snowMat,0,-0.5,0);
+const roadMat=mat(0x7f95b8);
+[-20,0,20].forEach(p=>{
+  box(80,0.1,6,roadMat,0,0.05,p);
+  box(6,0.12,80,roadMat,p,0.06,0);
+});
+
+// Houses
+const colours=[0xc8555a,0x4f8f9b,0xd99a45,0x7a6bb0,0x5f9468,0xc7708f];
+function house(x,z,turn){
+  const g=new THREE.Group();
+  const w=4+rand(), h=2.8+rand()*1.4, d=3.6+rand()*0.6;
+  box(w,h,d,mat(colours[Math.floor(rand()*colours.length)]),0,h/2,0,g);
+
+  const tri=new THREE.Shape();
+  tri.moveTo(-w/2-0.4,0); tri.lineTo(w/2+0.4,0); tri.lineTo(0,2);
+  const roof=new THREE.ExtrudeGeometry(tri,{depth:d+0.8,bevelEnabled:false});
+  roof.translate(0,0,-(d+0.8)/2);
+  add(roof,snowMat,0,h,0,g);
+
+  box(0.6,1.6,0.6,trunkMat,w/4,h+1.4,0,g);
+  box(0.8,0.25,0.8,snowMat,w/4,h+2.3,0,g);
+
+  box(0.9,1.5,0.1,trunkMat,0,0.75,d/2+0.05,g);
+  [-w/3.2,w/3.2].forEach(wx=>{
+    [d/2+0.06,-d/2-0.06].forEach(wz=>{
+      box(0.85,0.85,0.1,glow,wx,1.6,wz,g);
+      box(0.08,0.85,0.14,poleMat,wx,1.6,wz,g);
+      box(1.05,0.14,0.3,snowMat,wx,1.1,wz,g);
+    });
+  });
+  [-w/2-0.06,w/2+0.06].forEach(wx=>box(0.1,0.85,0.85,glow,wx,1.6,0,g));
+
+  g.position.set(x,0,z);
+  g.rotation.y=turn;
+  scene.add(g);
+}
+
+// Pine trees
+function pine(x,z){
+  const g=new THREE.Group(), s=0.7+rand()*0.6;
+  add(new THREE.CylinderGeometry(0.25,0.3,1,6),trunkMat,0,0.5,0,g);
+  for(let i=0;i<3;i++){
+    const r=1.5-i*0.35;
+    add(new THREE.ConeGeometry(r,1.8,8),pineMat,0,1.6+i*0.95,0,g);
+    add(new THREE.ConeGeometry(r*0.55,0.75,8),snowMat,0,2.15+i*0.95,0,g);
+  }
+  g.position.set(x,0,z);
+  g.scale.setScalar(s);
+  scene.add(g);
+}
+
+// Fill the blocks between the streets
+const blocks=[-31,-10,10,31];
+blocks.forEach(x=>blocks.forEach(z=>{
+  house(x-3,z-3,0);
+  house(x+3,z+3,Math.PI);
+  pine(x+3.5+rand(),z-3.5-rand());
+  pine(x-3.5-rand(),z+3.5+rand());
+  if(rand()>0.5) pine(x+rand(),z+rand()-0.5);
+}));
+
+// Street lamps with a soft halo
+const c=document.createElement('canvas');
+c.width=c.height=64;
+const ctx=c.getContext('2d');
+const grad=ctx.createRadialGradient(32,32,0,32,32,32);
+grad.addColorStop(0,'rgba(255,210,122,.8)');
+grad.addColorStop(1,'rgba(255,210,122,0)');
+ctx.fillStyle=grad;
+ctx.fillRect(0,0,64,64);
+const haloMat=new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthWrite:false,blending:THREE.AdditiveBlending});
+
+[-20,0,20].forEach(x=>[-20,0,20].forEach(z=>{
+  const lx=x+3.8, lz=z+3.8;
+  add(new THREE.CylinderGeometry(0.12,0.18,4.6,8),poleMat,lx,2.3,lz);
+  add(new THREE.SphereGeometry(0.42,12,12),glow,lx,4.8,lz);
+  add(new THREE.ConeGeometry(0.65,0.45,8),snowMat,lx,5.3,lz);
+  const halo=new THREE.Sprite(haloMat);
+  halo.position.set(lx,4.8,lz);
+  halo.scale.set(4,4,1);
+  scene.add(halo);
+  const light=new THREE.PointLight(0xffb85c,0.9,15,2);
+  light.position.set(lx,4.6,lz);
+  scene.add(light);
+}));
+
+// Falling snow
+const COUNT=2000;
+const pos=new Float32Array(COUNT*3);
+for(let i=0;i<COUNT;i++){
+  pos.set([Math.random()*100-50,Math.random()*40,Math.random()*100-50],i*3);
+}
+const snowGeo=new THREE.BufferGeometry();
+snowGeo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+const dot=document.createElement('canvas');
+dot.width=dot.height=32;
+const dctx=dot.getContext('2d');
+dctx.fillStyle='#fff';
+dctx.arc(16,16,14,0,Math.PI*2);
+dctx.fill();
+const snow=new THREE.Points(snowGeo,new THREE.PointsMaterial({size:0.35,map:new THREE.CanvasTexture(dot),transparent:true,opacity:0.85,depthWrite:false}));
+scene.add(snow);
+
+// Snow: one mesh with a height for every point
+const STEP=0.25, N=321;
+const onRoad=(x,z,m=3)=>[-20,0,20].some(p=>Math.abs(x-p)<=m||Math.abs(z-p)<=m);
+const id=new Int32Array(N*N).fill(-1), pts=[];
+for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+  const x=c*STEP-40, z=r*STEP-40;
+  if(onRoad(x,z)){ id[r*N+c]=pts.length; pts.push({x,z,c,r}); }
+}
+const H=new Float32Array(pts.length), pressed=new Uint8Array(pts.length), swept=new Float32Array(pts.length).fill(-9);
+const sp=new Float32Array(pts.length*3), sn=new Float32Array(pts.length*3), sc=new Float32Array(pts.length*3), faces=[];
+for(let r=0;r<N-1;r++) for(let c=0;c<N-1;c++){
+  const a=id[r*N+c], b=id[r*N+c+1], d=id[(r+1)*N+c], e=id[(r+1)*N+c+1];
+  if(a>=0&&b>=0&&d>=0&&e>=0) faces.push(a,d,b,b,d,e);
+}
+const sGeo=new THREE.BufferGeometry();
+[['position',sp],['normal',sn],['color',sc]].forEach(([n,a])=>sGeo.setAttribute(n,new THREE.BufferAttribute(a,3)));
+sGeo.setIndex(faces);
+const sMesh=new THREE.Mesh(sGeo,new THREE.MeshLambertMaterial({vertexColors:true}));
+sMesh.receiveShadow=true;
+sMesh.frustumCulled=false;
+scene.add(sMesh);
+
+const wet=new THREE.Color(0x26344f), white=new THREE.Color(0xEAF2FB), packed=new THREE.Color(0x8fa8cc), col=new THREE.Color();
+const at=(c,r)=>c<0||r<0||c>=N||r>=N?-1:id[r*N+c];
+const dirty=new Set();
+function touch(i){
+  const {c,r}=pts[i];
+  [i,at(c-1,r),at(c+1,r),at(c,r-1),at(c,r+1)].forEach(j=>{ if(j>=0) dirty.add(j); });
+}
+function refresh(){
+  if(!dirty.size) return;
+  dirty.forEach(i=>{
+    const {x,z,c,r}=pts[i];
+    const hh=(dc,dr)=>{const j=at(c+dc,r+dr);return j<0?H[i]:H[j];};
+    const nx=hh(-1,0)-hh(1,0), ny=2*STEP, nz=hh(0,-1)-hh(0,1), l=Math.hypot(nx,ny,nz);
+    sp.set([x,0.13+H[i],z],i*3);
+    sn.set([nx/l,ny/l,nz/l],i*3);
+    col.copy(wet).lerp(pressed[i]?packed:white,Math.min(1,H[i]/0.16));
+    sc.set([col.r,col.g,col.b],i*3);
+  });
+  dirty.clear();
+  Object.values(sGeo.attributes).forEach(a=>a.needsUpdate=true);
+}
+pts.forEach((p,i)=>{ H[i]=0.42+Math.sin(p.x*1.7)*Math.sin(p.z*1.3)*0.03+Math.random()*0.02; dirty.add(i); });
+refresh();
+
+// Truck
+const truck=new THREE.Group();
+const orange=mat(0xF2792B), tyre=mat(0x111a2c), steel=mat(0x6f86ad);
+box(2,0.5,3.6,orange,0,0.95,0,truck);
+box(1.9,1.2,1.4,orange,0,1.8,0.6,truck);
+box(1.7,0.6,0.1,glow,0,2,1.32,truck);
+box(1.95,0.55,0.8,glow,0,2,0.6,truck);
+box(2,0.16,1.5,snowMat,0,2.48,0.6,truck);
+box(0.5,0.2,0.3,glow,0,2.65,0.6,truck);
+box(1.9,0.5,1.6,orange,0,1.4,-0.95,truck);
+[-1,1].forEach(u=>[-1.25,1.25].forEach(v=>{
+  add(new THREE.CylinderGeometry(0.5,0.5,0.5,14),tyre,u,0.5,v,truck).rotation.z=Math.PI/2;
+}));
+const blade=new THREE.Group();
+box(4.2,0.85,0.22,steel,0,0,0,blade);
+box(4.2,0.14,0.3,orange,0,0.48,0,blade);
+blade.position.set(0,0.55,2.5);
+blade.rotation.y=-0.45;   // right end sits further back
+truck.add(blade);
+scene.add(truck);
+
+let tx=-34, tz=0, heading=Math.PI/2, speed=0, down=true, follow=true;
+
+// Controls
+const keys={};
+function press(k){
+  if(k==='Space'){ down=!down; document.getElementById('bladeBtn').textContent=down?'Raise blade':'Lower blade'; }
+  if(k==='KeyC') follow=!follow;
+}
+addEventListener('keydown',e=>{
+  if(e.code.startsWith('Arrow')||e.code==='Space') e.preventDefault();
+  keys[e.code]=true;
+  if(!e.repeat) press(e.code);
+});
+addEventListener('keyup',e=>{ keys[e.code]=false; if(e.code==='Space') e.preventDefault(); });
+addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
+document.querySelectorAll('button').forEach(b=>{
+  const k=b.dataset.k;
+  b.onpointerdown=()=>{ keys[k]=true; press(k); };
+  b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[k]=false;
+});
+
+// u = metres to the truck's right, v = metres ahead
+const world=(u,v)=>[tx-Math.cos(heading)*u+Math.sin(heading)*v, tz+Math.sin(heading)*u+Math.cos(heading)*v];
+function near(u,v,rad,fn){
+  const [x,z]=world(u,v), n=Math.ceil(rad/STEP), c=Math.round((x+40)/STEP), r=Math.round((z+40)/STEP);
+  for(let a=-n;a<=n;a++) for(let b=-n;b<=n;b++){
+    const i=at(c+a,r+b);
+    if(i<0) continue;
+    const d=Math.hypot(pts[i].x-x,pts[i].z-z);
+    if(d<=rad) fn(i,d);
+  }
+}
+
+let load=0;
+function plow(now){
+  near(0,2.5,2.4,i=>{
+    const dx=pts[i].x-tx, dz=pts[i].z-tz;
+    const u=-dx*Math.cos(heading)+dz*Math.sin(heading), v=dx*Math.sin(heading)+dz*Math.cos(heading);
+    if(Math.abs(u)>1.9||Math.abs(v-(2.5-u*0.48))>0.35) return;
+    const fresh=now-swept[i]>1.2;
+    swept[i]=now;
+    if(!fresh||H[i]===0) return;
+    // first pass leaves thin patches, the next pass removes them
+    const patch=Math.sin(pts[i].x*2.3+Math.sin(pts[i].z*1.9))*Math.sin(pts[i].z*2.7)>0.45;
+    const left=H[i]>0.15&&patch?0.07:0;
+    load+=Math.max(0,H[i]-left);
+    H[i]=Math.min(H[i],left);
+    pressed[i]=0;
+    touch(i);
+  });
+  // drop the snow in lumps: 9 of 10 to the right
+  while(load>1.5){
+    load-=1.5;
+    const right=Math.random()<0.9;
+    let u=right?2.2+Math.random()*0.8:-(2.1+Math.random()*0.4);
+    const v=(right?1.4:3.2)-Math.random()*0.7;
+    while(Math.abs(u)>0&&!onRoad(...world(u,v))) u-=Math.sign(u)*Math.min(0.25,Math.abs(u));
+    const spot=[];
+    let total=0;
+    near(u,v,0.55,(i,d)=>{ const w=0.65-d; spot.push([i,w]); total+=w; });
+    spot.forEach(([i,w])=>{
+      H[i]=Math.min(1.4,H[i]+1.5*w/total*(0.6+Math.random()*0.8));
+      pressed[i]=0;
+      touch(i);
+    });
+  }
+}
+
+function drive(dt,now){
+  const gas=(keys.ArrowUp||keys.KeyW?1:0)-(keys.ArrowDown||keys.KeyS?1:0);
+  const steer=(keys.ArrowLeft||keys.KeyA?1:0)-(keys.ArrowRight||keys.KeyD?1:0);
+  speed+=(gas*(gas>0?7:3.5)-speed)*Math.min(1,dt*2.5);
+  heading+=steer*dt*1.7*Math.max(-1,Math.min(1,speed/3));
+  const nx=tx+Math.sin(heading)*speed*dt, nz=tz+Math.cos(heading)*speed*dt;
+  const ok=(x,z)=>Math.abs(x)<38&&Math.abs(z)<38&&onRoad(x,z,2.4);
+  if(ok(nx,nz)){ tx=nx; tz=nz; }
+  else if(ok(nx,tz)) tx=nx;
+  else if(ok(tx,nz)) tz=nz;
+  else speed=0;
+  truck.position.set(tx,0.12,tz);
+  truck.rotation.y=heading;
+  blade.position.y+=((down?0.55:1.35)-blade.position.y)*Math.min(1,dt*8);
+  if(down&&speed>0.3) plow(now);
+  if(!down&&Math.abs(speed)>0.3){
+    [-1,1].forEach(u=>[-1.25,1.25].forEach(v=>near(u,v,0.3,i=>{
+      if(H[i]>0.2){ H[i]=0.2; pressed[i]=1; touch(i); }
+    })));
+  }
+  refresh();
+}
+
+// Camera and animation
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clock=new THREE.Clock();
+let angle=0.7;
+const want=new THREE.Vector3(), look=new THREE.Vector3(), aim=new THREE.Vector3(tx,0,tz);
+camera.position.set(tx-13,11,tz);
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),0.05), t=clock.elapsedTime;
+  drive(dt,t);
+  if(!calm) angle+=dt*0.04;
+  const far=Math.max(1,1.3/camera.aspect);
+  if(follow){
+    want.set(tx-Math.sin(heading)*13*far,11*far,tz-Math.cos(heading)*13*far);
+    look.set(tx+Math.sin(heading)*4,0.5,tz+Math.cos(heading)*4);
+  }else{
+    want.set(Math.sin(angle)*70*far,52*far,Math.cos(angle)*70*far);
+    look.set(0,0,0);
+  }
+  const ease=Math.min(1,dt*3);
+  camera.position.lerp(want,ease);
+  aim.lerp(look,ease);
+  camera.lookAt(aim);
+  scene.fog.near=90*far;
+  scene.fog.far=210*far;
+  camera.far=400*far;
+  camera.updateProjectionMatrix();
+  for(let i=0;i<COUNT;i++){
+    pos[i*3]+=Math.sin(t+i)*dt*0.4;
+    pos[i*3+1]-=dt*(1.5+(i%5)*0.3);
+    if(pos[i*3+1]<0) pos[i*3+1]=40;
+  }
+  snowGeo.attributes.position.needsUpdate=true;
+  renderer.render(scene,camera);
+}
+animate();
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
